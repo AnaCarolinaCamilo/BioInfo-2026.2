@@ -26,7 +26,7 @@ function app = rodar_sparq(sparqRepo, dataFolder)
 
     % Formato gerado por sparq_lfp.exportar_para_sparq
     loader.lfpVariable          = "LFP";
-    loader.samplingRateVariable = "fs";
+    loader.samplingRateVariable = "";
     loader.dataOrientation      = "channels-by-samples";
     loader.signalUnits          = "uV";
     loader.signalScale          = 1;
