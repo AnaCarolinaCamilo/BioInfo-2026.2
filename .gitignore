@@ -4,3 +4,6 @@ SPARQ/
 __pycache__/
 SPARQ_input/*
 !SPARQ_input/SPARQ_results/
+
+comparacao_preproc/cache/
+comparacao_preproc/resultados/
