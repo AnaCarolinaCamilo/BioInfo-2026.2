@@ -33,7 +33,7 @@ BioInfo-2026.2/
 
 As pastas `dados_eletro/`, `SPARQ/`, `SPARQ_input/` e `saida_preprocessamento/` ficam apenas na sua máquina e não são versionadas (ver `.gitignore`).
 
-Para saber quais canais estavam desligados em cada gravação, e a qual canal corresponde cada linha de um `.mat` que guarda só os canais gravados, use `canais_desligados.ipynb`. Ele lê só o cabeçalho e os primeiros segundos de cada `.int` direto da pasta pública do Drive, sem baixar os arquivos inteiros.
+Para saber quais canais estavam desligados em cada gravação, e a qual canal corresponde cada linha de um `.mat` que guarda só os canais gravados, use `canais_desligados.ipynb`. Ele lê só o cabeçalho e os primeiros segundos de cada `.int` direto da pasta pública do Drive, sem baixar os arquivos inteiros. A tabela de todos os arquivos de teste (T1–T4) de todos os ratos fica em `saida_canais/canais_testes.csv`, com uma coluna por canal (1 = ligado, 0 = desligado).
 
 ## 1. Pré-requisitos e Dependências
 

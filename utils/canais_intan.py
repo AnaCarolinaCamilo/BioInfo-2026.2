@@ -41,8 +41,11 @@ def _listar_pasta(sessao, pasta_id):
     return itens
 
 
-def listar_drive(pasta, ratos):
-    """{rato: [(caminho_relativo, id_do_arquivo), ...]} percorrendo as subpastas de cada rato."""
+def listar_drive(pasta, ratos='all'):
+    """{rato: [(caminho_relativo, id_do_arquivo), ...]} percorrendo as subpastas de cada rato.
+
+    ratos: 'all' (todas as pastas R<n>) ou lista, ex.: ['R3', 'R4'].
+    """
     sessao = _sessao()
 
     def andar(pid, rel):
@@ -51,7 +54,10 @@ def listar_drive(pasta, ratos):
             out += andar(iid, f'{rel}/{nome}') if tipo == 'd' else [(f'{rel}/{nome}', iid)]
         return out
 
-    raiz = {n: i for n, t, i in _listar_pasta(sessao, pasta) if t == 'd'}
+    raiz = {n: i for n, t, i in _listar_pasta(sessao, pasta) if t == 'd' and re.fullmatch(r'R\d+', n)}
+    if isinstance(ratos, str):
+        ratos = sorted(raiz, key=lambda n: int(n[1:])) if ratos.lower() == 'all' else [ratos]
+    ratos = [r.upper() for r in ratos]
     faltando = [r for r in ratos if r not in raiz]
     if faltando:
         raise ValueError(f"Rato(s) não encontrado(s) no Drive: {faltando}. Disponíveis: {sorted(raiz)}")
@@ -65,22 +71,29 @@ def _baixar_trecho(sessao, file_id, inicio, fim):
     return r.content, r.headers.get('content-range', '')
 
 
-def chave_sessao(nome, rato=None):
-    """(rato, condicao, trial, extra) a partir de nomes como R4D25T2, R4D50NORT4_..., R3D75DIA2ST1_...
+def chave_sessao(nome, rato=None, pasta=''):
+    """(rato, condicao, trial, extra) a partir do nome do arquivo e, se dada, da pasta.
 
-    condicao: NOR, 25, 50 ou 75; trial: T1..T4 ou A1..A4; extra: DIA2 quando houver.
+    Aceita os vários padrões de nome do experimento: R4D25T2, R4D50NORT4_..., R3D75DIA2ST1_...,
+    R8D25ST1_..., R2D25%T1_..., 'r1 25% t1_...', norT1_... (condição pela pasta '25% registros').
+    condicao: NOR, 25, 50 ou 75; trial: T1..T4 (teste) ou A1..A4 (treino); extra: DIA2 quando houver.
     """
-    s = nome.upper().split('_')[0]
-    rato = rato or (re.match(r'R\d+', s).group(0) if re.match(r'R\d+', s) else '')
-    m = re.search(r'D(25|50|75)', s)
-    cond = m.group(1) if m else ('NOR' if 'NOR' in s else '')
-    t = re.search(r'S?([TA])([1-4])$', s)
-    trial = f'{t.group(1)}{t.group(2)}' if t else ''
-    extra = 'DIA2' if 'DIA2' in s else ''
+    base = re.split(r'_\d{6}', nome)[0].upper().replace(' ', '').replace('%', '')
+    pasta = pasta.upper()
+    if rato is None:
+        m = re.match(r'R\d+', nome.upper())
+        rato = m.group(0) if m else ''
+    m = (re.search(r'D(25|50|75)', base) or re.search(r'(25|50|75)\s*%', nome)
+         or re.search(r'(25|50|75)\s*%', pasta) or re.search(r'(?:^|/)D(25|50|75)', pasta))
+    cond = m.group(1) if m else ('NOR' if 'NOR' in base or 'NOR' in pasta else '')
+    t = re.search(r'S?([TA])([1-4])$', base)
+    nao_sessao = re.search(r'SONO|PART|MOD|PRE|POS|CAIXA|SIGNAL', base)   # sono, modelagem, partes de arquivo
+    trial = f'{t.group(1)}{t.group(2)}' if t and not nao_sessao else ''
+    extra = 'DIA2' if 'DIA2' in base else ''
     return rato, cond, trial, extra
 
 
-def listar_int(ratos, pasta=PASTA_BRUTO, so_sessoes=True):
+def listar_int(ratos='all', pasta=PASTA_BRUTO, so_sessoes=True):
     """Arquivos .int dos ratos no Drive. Com so_sessoes, só treinos (A) e testes (T)."""
     linhas = []
     for rato, arquivos in listar_drive(pasta, ratos).items():
@@ -88,7 +101,7 @@ def listar_int(ratos, pasta=PASTA_BRUTO, so_sessoes=True):
             if not caminho.lower().endswith('.int'):
                 continue
             nome = caminho.split('/')[-1][:-4]
-            _, cond, trial, extra = chave_sessao(nome, rato)
+            _, cond, trial, extra = chave_sessao(nome, rato, caminho.rsplit('/', 1)[0])
             if so_sessoes and not (cond and trial):
                 continue
             linhas.append({'rato': rato, 'condicao': cond, 'trial': trial, 'extra': extra,
