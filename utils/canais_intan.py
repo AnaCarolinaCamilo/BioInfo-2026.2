@@ -146,3 +146,78 @@ def ler_inicio(file_id, ligados, segundos=10, fs_saida=1000):
         if c <= N_CANAIS:
             x[c - 1] = y[k]
     return x
+
+
+# ----------------------------------------------------------------------------- .mat -> 16 canais
+
+def nome_mat(rato, condicao, trial):
+    """Nome do .mat de LFP da sessão, no padrão de comparacao_preproc: R4D25T2, R4NORT3..."""
+    return f"{rato}{'NOR' if condicao == 'NOR' else 'D' + str(condicao)}{trial}"
+
+
+def mapa_mat(cabecalhos):
+    """Uma linha por .int de teste: em qual linha do .mat está cada canal físico (vazio = desligado).
+
+    As linhas do .mat seguem a ordem crescente dos canais ligados no cabeçalho do .int,
+    que é a ordem em que read_intan_data devolve os canais.
+    """
+    t = cabecalhos[cabecalhos['trial'].str.startswith('T')].copy()
+    t['nome_mat'] = [nome_mat(r, c, tr) for r, c, tr in zip(t['rato'], t['condicao'], t['trial'])]
+    chave = ['rato', 'condicao', 'trial', 'extra']
+    t['_ordem'] = range(len(t))
+    # sessão com mais de um .int: o mais longo é o da sessão (os curtos são gravações reiniciadas)
+    t['principal'] = t.groupby(chave)['duracao_s'].transform('max').eq(t['duracao_s'])
+    t.loc[t.duplicated(chave + ['arquivo', 'duracao_s']), 'principal'] = False   # cópia idêntica no Drive
+    obs = []
+    for _, r in t.iterrows():
+        o = []
+        if (t[chave].eq(r[chave]).all(axis=1)).sum() > 1:
+            o.append('principal da sessão' if r['principal'] else 'arquivo extra da sessão (curto ou cópia)')
+        if (t['nome_mat'].eq(r['nome_mat']) & t['principal']).sum() > 1 and r['principal']:
+            o.append('mesmo nome_mat em dias diferentes (DIA2): confira o nº de linhas do .mat')
+        obs.append('; '.join(o))
+    t['obs'] = obs
+    for c in range(1, N_CANAIS + 1):
+        t[f'ch{c:02d}'] = [pd.NA if c not in lig else lig.index(c) + 1 for lig in t['ligados']]
+        t[f'ch{c:02d}'] = t[f'ch{c:02d}'].astype('Int64')
+    colunas = (['nome_mat', 'rato', 'condicao', 'trial', 'extra', 'arquivo', 'n_ligados', 'principal', 'obs']
+               + [f'ch{c:02d}' for c in range(1, N_CANAIS + 1)])
+    return t.sort_values('_ordem')[colunas].rename(columns={'arquivo': 'arquivo_int', 'n_ligados': 'linhas_mat'})
+
+
+def mat_para_16(lfp, linha_por_canal):
+    """Matriz do .mat [linhas, amostras] -> [16, amostras], canal N na linha N-1, desligado = NaN.
+
+    linha_por_canal: {canal: linha_do_mat (1-based)} ou a linha do CSV de mapa (colunas ch01..ch16).
+    """
+    lfp = np.asarray(lfp, dtype=np.float32)
+    if isinstance(linha_por_canal, pd.Series):
+        linha_por_canal = {c: linha_por_canal[f'ch{c:02d}'] for c in range(1, N_CANAIS + 1)}
+    linhas = {c: int(l) for c, l in linha_por_canal.items() if pd.notna(l)}
+    if lfp.shape[0] != len(linhas) and lfp.shape[1] == len(linhas):   # .mat salvo como [amostras, canais]
+        lfp = lfp.T
+    if len(linhas) != lfp.shape[0]:
+        raise ValueError(f'o .mat tem {lfp.shape[0]} linhas, mas o mapa tem {len(linhas)} canais ligados: '
+                         'confira se é o .int certo (ex.: DIA2).')
+    x = np.full((N_CANAIS, lfp.shape[1]), np.nan, dtype=np.float32)
+    for c, l in linhas.items():
+        x[c - 1] = lfp[l - 1]
+    return x
+
+
+def carregar_mat_16(caminho_mat, mapa, variavel='LFP'):
+    """Lê um .mat de LFP e devolve [16, amostras] usando o CSV de mapa (DataFrame).
+
+    Procura pelo nome do arquivo (R4D25T2.mat -> nome_mat R4D25T2); se houver mais de um
+    .int com esse nome, usa o que tem o mesmo número de canais que o .mat.
+    """
+    import scipy.io as sio
+    from pathlib import Path
+    lfp = sio.loadmat(caminho_mat, variable_names=[variavel])[variavel]
+    n = min(lfp.shape)
+    nome = Path(caminho_mat).stem
+    cands = mapa[(mapa['nome_mat'] == nome) & mapa['principal']]
+    cands = cands[cands['linhas_mat'] == n] if len(cands) > 1 else cands
+    if len(cands) != 1:
+        raise ValueError(f'{nome}: {len(cands)} candidatos no mapa com {n} canais')
+    return mat_para_16(lfp, cands.iloc[0])
