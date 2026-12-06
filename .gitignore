@@ -8,6 +8,7 @@ SPARQ_input/*
 !SPARQ_input/README.md
 saida_preprocessamento/
 /R[0-9]*/
+dados_processados/
 
 # Repositório externo do SPARQ (clonado/atalho na raiz)
 SPARQ/
