@@ -20,22 +20,26 @@ Este documento detalha o fluxo de trabalho atualizado para o pré-processamento 
 
 ```text
 BioInfo-2026.2/
-├── eda_lfp_limpa.ipynb      # notebook do pipeline
-├── limpeza_intan.ipynb      # limpeza guiada por um exemplo do SPARQ
+├── eda_lfp_limpa.ipynb        # notebook do pipeline
+├── canais_desligados.ipynb    # quais canais estavam ligados/desligados em cada .int
+├── limpeza_intan.ipynb        # limpeza guiada por um exemplo do SPARQ
 ├── docs/
-│   └── limpeza_intan.md     # uso, método e resultados da limpeza por exemplo
-├── requirements.txt         # dependências Python
+│   └── limpeza_intan.md       # uso, método e resultados da limpeza por exemplo
+├── requirements.txt           # dependências Python
 └── utils/
-    ├── baixar_dados.py      # download dos dados brutos do Drive (rclone)
-    ├── limpeza_intan.py     # funções do notebook de limpeza por exemplo
-    ├── read_intan_data.py   # leitura dos arquivos Intan (.int)
-    ├── sparq_lfp.py         # exportação para o SPARQ e leitura dos resultados
-    └── rodar_sparq.m        # abre a interface do SPARQ no MATLAB
+    ├── baixar_dados.py        # download dos dados brutos do Drive (rclone)
+    ├── canais_intan.py        # lê o cabeçalho e o início dos .int direto do Drive
+    ├── limpeza_intan.py       # funções do notebook de limpeza por exemplo
+    ├── read_intan_data.py     # leitura dos arquivos Intan (.int)
+    ├── sparq_lfp.py           # exportação para o SPARQ e leitura dos resultados
+    └── rodar_sparq.m          # abre a interface do SPARQ no MATLAB
 ```
 
 Para limpar as sessões de um rato a partir de um resultado do SPARQ já marcado, use `limpeza_intan.ipynb` e siga [`docs/limpeza_intan.md`](docs/limpeza_intan.md).
 
 As pastas `dados_eletro/`, `SPARQ/`, `SPARQ_input/`, `saida_preprocessamento/` e `saida_limpeza_intan/` ficam apenas na sua máquina e não são versionadas (ver `.gitignore`).
+
+Para saber quais canais estavam desligados em cada gravação, e a qual canal corresponde cada linha de um `.mat` que guarda só os canais gravados, use `canais_desligados.ipynb`. Ele lê só o cabeçalho e os primeiros segundos de cada `.int` direto da pasta pública do Drive, sem baixar os arquivos inteiros. A tabela de todos os arquivos de teste (T1–T4) de todos os ratos fica em `saida_canais/canais_testes.csv`, com uma coluna por canal (1 = ligado, 0 = desligado). Para colocar qualquer `.mat` no formato de 16 canais (canal desligado = linha vazia), use `saida_canais/mapa_canais_mat.csv`, que diz em qual linha do `.mat` está cada canal, junto com `canais_intan.carregar_mat_16`.
 
 ## 1. Pré-requisitos e Dependências
 
