@@ -24,17 +24,14 @@ BioInfo-2026.2/
 │   ├── 01_preprocessamento/
 │   │   ├── eda_lfp_limpa.ipynb           # pipeline: .int -> SPARQ -> LFP limpo
 │   │   ├── limpeza_intan.ipynb           # limpeza guiada por um exemplo do SPARQ
-│   │   ├── canais_desligados.ipynb       # quais canais estavam ligados/desligados em cada .int
-│   │   └── espectrograma_canais.ipynb    # espectrograma de cada canal de uma sessão
+│   │   └── canais_desligados.ipynb       # quais canais estavam ligados/desligados em cada .int
 │   ├── 02_representacoes/
 │   │   ├── vit_representacoes.ipynb      # BrainBERT congelado e potência por banda (alvo: lembrou/não lembrou)
-│   │   └── vit_regressao_d2.ipynb        # as mesmas representações prevendo o D2
+│   │   ├── vit_regressao_d2.ipynb        # as mesmas representações prevendo o D2
+│   │   ├── confirma_brainbert_1s.ipynb   # confirmação do BrainBERT de 1 s (1000 permutações)
+│   │   └── testes_brainbert/             # tentativas de melhorar o BrainBERT (trechos, grade aninhada, cabeça treinável)
 │   └── 03_modelos/
-│       ├── transformer_espectrograma.ipynb  # transformer pequeno treinado no espectrograma
-│       ├── ast_espectrograma.ipynb          # AST (ViT de áudio) no espectrograma
-│       ├── minirocket_riemann.ipynb         # MiniRocket e geometria riemanniana no sinal bruto
-│       ├── lstm_sinal_bruto.ipynb           # LSTM no sinal bruto
-│       └── varredura_janelas.ipynb          # roda os modelos com janelas de 1, 2, 5, 10 e 20 s
+│       └── ast_espectrograma.ipynb          # AST (ViT de áudio) no espectrograma
 ├── utils/                         # funções usadas pelos notebooks (pacote Python)
 │   ├── baixar_dados.py            # download dos .int do Drive (rclone)
 │   ├── baixar_sparq_downsample.py # download do SPARQ + downsample
@@ -44,11 +41,7 @@ BioInfo-2026.2/
 │   ├── limpeza_intan.py           # notebook de limpeza por exemplo
 │   ├── canais_intan.py            # cabeçalho e início dos .int direto do Drive
 │   ├── vit_lfp.py                 # BrainBERT, representações e validação deixando um rato de fora
-│   ├── transformer_espec.py       # transformer pequeno
-│   ├── ast_lfp.py                 # AST
-│   ├── sinal_bruto.py             # janelas brutas, MiniRocket e riemanniano
-│   ├── lstm_lfp.py                # LSTM
-│   └── varredura.py               # varredura do tamanho da janela
+│   └── ast_lfp.py                 # AST
 ├── matlab/
 │   ├── rodar_sparq.m              # abre a interface do SPARQ no MATLAB
 │   ├── sparq_auto.m               # SPARQ automático em lote
