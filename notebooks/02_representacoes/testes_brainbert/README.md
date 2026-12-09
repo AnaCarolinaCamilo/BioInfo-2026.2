@@ -19,7 +19,7 @@ python notebooks/02_representacoes/testes_brainbert/04_grade_aninhada.py
 | `02_metades_permutacao.py` | 1000 permutações para a 2ª metade | só 1 s na 2ª metade tem p < 0,05 (0,635, p = 0,03); nas vizinhas e nos outros tamanhos, p ≥ 0,12 |
 | `03_condicao_mais_brainbert.py` | condição + BrainBERT contra só a condição; o nulo embaralha os embeddings dentro de cada rato | ganho de +0,00 a +0,04, sempre dentro do nulo (p de 0,08 a 0,57) |
 | `04_grade_aninhada.py` | 1280 estratégias: trecho (inteira, 2º+3º terços, 2ª metade, último terço) × janela × atributos × normalização por rato × classificador × com/sem condição | máximo da grade: 0,722 sem a condição e 0,743 com ela. **Com seleção aninhada**, que escolhe a estratégia sem olhar o rato de teste: **0,495** sem a condição e **0,637** com ela |
-| `05_cabeca_atencao.py` | camada treinável (atenção sobre as janelas) sobre os embeddings congelados, com permutação | ver `saida_varredura_janelas/cabeca_mil.csv` |
+| `05_cabeca_atencao.py` | camada treinável (atenção sobre as janelas) sobre os embeddings congelados, com permutação | **interrompido** após 2 das 6 variantes (gravação inteira): **0,359** sem a condição e **0,662** com ela, ou seja, nada acima da régua. Não foram rodadas as variantes com 2º+3º terços e 2ª metade, nem a permutação |
 
 ## Conclusão
 
