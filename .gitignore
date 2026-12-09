@@ -8,6 +8,13 @@ SPARQ_input/*
 !SPARQ_input/README.md
 saida_preprocessamento/
 saida_limpeza_intan/
+saida_16ch/
+comparacao_preproc/drive_bruto/
+comparacao_preproc/cache/
+modelo/cache/
+modelo/resultados/*
+!modelo/resultados/RESUMO.md
+!modelo/resultados/pesos_M1.png
 /R[0-9]*/
 
 # Repositório externo do SPARQ (clonado/atalho na raiz)
