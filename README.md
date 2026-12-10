@@ -20,26 +20,52 @@ Este documento detalha o fluxo de trabalho atualizado para o pré-processamento 
 
 ```text
 BioInfo-2026.2/
-├── eda_lfp_limpa.ipynb        # notebook do pipeline
-├── canais_desligados.ipynb    # quais canais estavam ligados/desligados em cada .int
-├── limpeza_intan.ipynb        # limpeza guiada por um exemplo do SPARQ
+├── notebooks/
+│   ├── 01_preprocessamento/
+│   │   ├── eda_lfp_limpa.ipynb           # pipeline: .int -> SPARQ -> LFP limpo
+│   │   ├── limpeza_intan.ipynb           # limpeza guiada por um exemplo do SPARQ
+│   │   └── canais_desligados.ipynb       # quais canais estavam ligados/desligados em cada .int
+│   ├── 02_representacoes/
+│   │   ├── vit_representacoes.ipynb      # BrainBERT congelado e potência por banda (alvo: lembrou/não lembrou)
+│   │   ├── vit_regressao_d2.ipynb        # as mesmas representações prevendo o D2
+│   │   ├── confirma_brainbert_1s.ipynb   # confirmação do BrainBERT de 1 s (1000 permutações)
+│   │   └── testes_brainbert/             # tentativas de melhorar o BrainBERT (trechos, grade aninhada, cabeça treinável)
+│   └── 03_modelos/
+│       └── ast_espectrograma.ipynb          # AST (ViT de áudio) no espectrograma
+├── utils/                         # funções usadas pelos notebooks (pacote Python)
+│   ├── baixar_dados.py            # download dos .int do Drive (rclone)
+│   ├── baixar_sparq_downsample.py # download do SPARQ + downsample
+│   ├── read_intan_data.py         # leitura dos arquivos Intan (.int)
+│   ├── sparq_lfp.py               # exportação para o SPARQ e leitura dos resultados
+│   ├── sparq_mat.py               # .mat + máscara SPARQ -> sinal de 16 canais com notch
+│   ├── limpeza_intan.py           # notebook de limpeza por exemplo
+│   ├── canais_intan.py            # cabeçalho e início dos .int direto do Drive
+│   ├── vit_lfp.py                 # BrainBERT, representações e validação deixando um rato de fora
+│   └── ast_lfp.py                 # AST
+├── matlab/
+│   ├── rodar_sparq.m              # abre a interface do SPARQ no MATLAB
+│   ├── sparq_auto.m               # SPARQ automático em lote
+│   └── sparq_figuras.m            # figuras dos resultados do SPARQ
+├── dados/
+│   ├── discrimina_por_sessao.xlsx # rótulos: lembrou/não lembrou e D2 de cada sessão de teste
+│   └── saida_canais/              # canais ligados por .int e mapa linha do .mat -> canal
 ├── docs/
-│   └── limpeza_intan.md       # uso, método e resultados da limpeza por exemplo
-├── requirements.txt           # dependências Python
-└── utils/
-    ├── baixar_dados.py        # download dos dados brutos do Drive (rclone)
-    ├── canais_intan.py        # lê o cabeçalho e o início dos .int direto do Drive
-    ├── limpeza_intan.py       # funções do notebook de limpeza por exemplo
-    ├── read_intan_data.py     # leitura dos arquivos Intan (.int)
-    ├── sparq_lfp.py           # exportação para o SPARQ e leitura dos resultados
-    └── rodar_sparq.m          # abre a interface do SPARQ no MATLAB
+│   └── limpeza_intan.md           # uso, método e resultados da limpeza por exemplo
+├── assets/                        # logos
+└── requirements.txt               # dependências Python
 ```
 
-Para limpar as sessões de um rato a partir de um resultado do SPARQ já marcado, use `limpeza_intan.ipynb` e siga [`docs/limpeza_intan.md`](docs/limpeza_intan.md).
+Os notebooks encontram a raiz do repositório sozinhos (a pasta que tem `utils/`), então podem ser abertos de qualquer pasta. Para forçar outra raiz, defina a variável de ambiente `BIOINFO_BASE_DIR`.
 
-As pastas `dados_eletro/`, `SPARQ/`, `SPARQ_input/`, `saida_preprocessamento/` e `saida_limpeza_intan/` ficam apenas na sua máquina e não são versionadas (ver `.gitignore`).
+Para limpar as sessões de um rato a partir de um resultado do SPARQ já marcado, use `notebooks/01_preprocessamento/limpeza_intan.ipynb` e siga [`docs/limpeza_intan.md`](docs/limpeza_intan.md).
 
-Para saber quais canais estavam desligados em cada gravação, e a qual canal corresponde cada linha de um `.mat` que guarda só os canais gravados, use `canais_desligados.ipynb`. Ele lê só o cabeçalho e os primeiros segundos de cada `.int` direto da pasta pública do Drive, sem baixar os arquivos inteiros. A tabela de todos os arquivos de teste (T1–T4) de todos os ratos fica em `saida_canais/canais_testes.csv`, com uma coluna por canal (1 = ligado, 0 = desligado). Para colocar qualquer `.mat` no formato de 16 canais (canal desligado = linha vazia), use `saida_canais/mapa_canais_mat.csv`, que diz em qual linha do `.mat` está cada canal, junto com `canais_intan.carregar_mat_16`.
+As pastas de dados e saídas ficam apenas na sua máquina e não são versionadas (ver `.gitignore`): `dados_eletro/`, `dados_sparq/`, `dados_sparq_mat/`, `SPARQ/`, `SPARQ_input/`, `saida_preprocessamento/`, `saida_limpeza_intan/`, `saida_espectrograma/` e `saida_varredura_janelas/`.
+
+Para saber quais canais estavam desligados em cada gravação, e a qual canal corresponde cada linha de um `.mat` que guarda só os canais gravados, use `notebooks/01_preprocessamento/canais_desligados.ipynb`. Ele lê só o cabeçalho e os primeiros segundos de cada `.int` direto da pasta pública do Drive, sem baixar os arquivos inteiros. A tabela de todos os arquivos de teste (T1–T4) de todos os ratos fica em `dados/saida_canais/canais_testes.csv`, com uma coluna por canal (1 = ligado, 0 = desligado). Para colocar qualquer `.mat` no formato de 16 canais (canal desligado = linha vazia), use `dados/saida_canais/mapa_canais_mat.csv`, que diz em qual linha do `.mat` está cada canal, junto com `canais_intan.carregar_mat_16`.
+
+### Modelos de classificação (lembrou / não lembrou)
+
+Os notebooks de `02_representacoes/` e `03_modelos/` usam os `.mat` + resultados do SPARQ do Drive (baixados para `dados_sparq_mat/`), os 16 canais na posição fixa, notch de 55–65 Hz quando ainda há ruído de linha e os rótulos de `dados/discrimina_por_sessao.xlsx`. A validação é sempre **deixando um rato de fora**, e o modelo "só condição" (condição + trial, sem sinal) aparece como régua. Na primeira execução são baixados os pesos pré-treinados do BrainBERT e do AST (Hugging Face).
 
 ## 1. Pré-requisitos e Dependências
 
@@ -126,7 +152,7 @@ Opções úteis: `--dry-run` (só simula), `--filtro "*T[1-4]_*"` (só as sessõ
 
 Os caminhos são lidos de **variáveis de ambiente**, configuradas uma única vez no seu sistema (não é preciso editar o *notebook*). Depois de configurá-las, feche e abra novamente o VSCode/Jupyter.
 
-* **Diretório Base (`BIOINFO_BASE_DIR`):** Aponte para a pasta principal do projeto.
+* **Diretório Base (`BIOINFO_BASE_DIR`, opcional):** Aponte para a pasta principal do projeto. Sem ela, os notebooks usam a pasta que contém `utils/`.
   * *Linux* (no `~/.bashrc`): `export BIOINFO_BASE_DIR='/home/seu_usuario/caminho/para/projeto'`
   * *Windows* (PowerShell): `setx BIOINFO_BASE_DIR "D:\caminho\para\projeto"`
 * **Executável do MATLAB (`BIOINFO_MATLAB_EXE`):** Use o caminho absoluto da sua instalação para evitar que o subprocesso falhe ao abrir o programa.
@@ -151,7 +177,7 @@ Se as variáveis não forem definidas, o *notebook* usa os valores padrão da pr
 4. Se o script não funcionar, abra o MATLAB e tente rodar o script pela Command Window:
 
    ```matlab
-   addpath('<pasta do projeto>/utils')
+   addpath('<pasta do projeto>/matlab')
    app = rodar_sparq('<pasta do projeto>/SPARQ', '<pasta do projeto>/SPARQ_input')
    ```
 

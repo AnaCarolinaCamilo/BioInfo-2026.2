@@ -1,6 +1,6 @@
 # Limpeza de sessões Intan a partir de um exemplo SPARQ
 
-O notebook [`limpeza_intan.ipynb`](../limpeza_intan.ipynb) limpa as sessões `.int` de um rato usando como guia um resultado do SPARQ já marcado por um especialista. A lógica fica em [`utils/limpeza_intan.py`](../utils/limpeza_intan.py).
+O notebook [`limpeza_intan.ipynb`](../notebooks/01_preprocessamento/limpeza_intan.ipynb) limpa as sessões `.int` de um rato usando como guia um resultado do SPARQ já marcado por um especialista. A lógica fica em [`utils/limpeza_intan.py`](../utils/limpeza_intan.py).
 
 ## Como usar
 

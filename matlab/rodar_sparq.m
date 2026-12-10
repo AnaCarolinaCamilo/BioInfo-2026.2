@@ -2,8 +2,8 @@ function app = rodar_sparq(sparqRepo, dataFolder)
 % RODAR_SPARQ  Abre a GUI do SPARQ já configurada para os .mat exportados pelo notebook.
 %
 % USO:
-%   addpath('D:\TAIL\Bioinfo_2026.2\utils')
-%   app = rodar_sparq('D:\TAIL\Bioinfo_2026.2\SPARQ', 'D:\TAIL\Bioinfo_2026.2\SPARQ_input')
+%   addpath('<pasta do projeto>\matlab')
+%   app = rodar_sparq('<pasta do projeto>\SPARQ', '<pasta do projeto>\SPARQ_input')
 %
 % ENTRADAS:
 %   sparqRepo  = pasta do repositório SPARQ

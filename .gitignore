@@ -39,3 +39,11 @@ env/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Resultados SPARQ + downsample baixados do Drive
+dados_sparq/
+dados_sparq_mat/
+
+# Saídas locais (espectrogramas, varredura de janelas)
+saida_espectrograma/
+saida_varredura_janelas/
