@@ -18,6 +18,7 @@ import numpy as np
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+from modelo import anotacoes as an  # noqa: E402
 from modelo import atributos as at  # noqa: E402
 from modelo import avaliar as av  # noqa: E402
 from modelo import config as cfg  # noqa: E402
@@ -60,26 +61,56 @@ def main():
     ap.add_argument("--rapido", action="store_true", help="50 permutações e 200 bootstraps (só para testar)")
     ap.add_argument("--janela-s", type=float, default=cfg.N_COLS * cfg.HOP / cfg.FS)
     ap.add_argument("--excluir", nargs="*", default=[], help="ratos fora da análise (ex.: R8)")
+    ap.add_argument("--normalizacao", choices=["rato", "dia"], default=cfg.NORMALIZACAO,
+                    help="rato: todas as sessões T do rato; dia: as sessões de amostra (A) do mesmo rato × condição")
+    ap.add_argument("--excluir-anotadas", choices=["comportamento", "sinal", "ambos"], default=None,
+                    help="tira as sessões T com problema anotado na planilha de comportamento (modelo/anotacoes.py)")
+    ap.add_argument("--ate-s", type=float, default=None,
+                    help="só as janelas dos primeiros N segundos do teste (a normalização usa as sessões inteiras)")
     ap.add_argument("--saida", type=Path, default=None)
     a = ap.parse_args()
     if a.rapido:
         cfg.N_PERM, cfg.N_BOOT = 50, 200
     n_cols = int(a.janela_s * cfg.FS / cfg.HOP)
-    tag = f"janela{a.janela_s:g}s" + (f"_sem{'_'.join(a.excluir)}" if a.excluir else "") + ("_rapido" if a.rapido else "")
+    tag = (f"janela{a.janela_s:g}s" + (f"_norm{a.normalizacao}" if a.normalizacao != cfg.NORMALIZACAO else "")
+           + (f"_ate{a.ate_s:g}s" if a.ate_s else "")
+           + (f"_sem_anotadas_{a.excluir_anotadas}" if a.excluir_anotadas else "")
+           + (f"_sem{'_'.join(a.excluir)}" if a.excluir else "") + ("_rapido" if a.rapido else ""))
     saida = a.saida or cfg.RESULTADOS / f"{date.today()}_{tag}"
     saida.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     log = lambda *x: print(f"[{time.time() - t0:5.0f} s]", *x, flush=True)  # noqa: E731
 
     sess = at.sessoes_analise(excluir_ratos=a.excluir)
-    log(f"{len(sess)} sessões, {sess.rato.nunique()} ratos, {sess.lembrou.mean():.0%} 'Sim'; janela {a.janela_s:g} s")
+    if a.excluir_anotadas:
+        fora = an.excluir(a.excluir_anotadas)
+        fora = fora[fora.stem.isin(sess.stem)]
+        log(f"fora por anotação ({a.excluir_anotadas}): " + "; ".join(f"{r.stem} ({r.evento.strip()})" for r in fora.itertuples()))
+        sess = sess[~sess.stem.isin(fora.stem)]
+        ok = sess.groupby("rato").lembrou.nunique() == 2
+        if (~ok).any():
+            log(f"ratos fora por ficarem sem 'Sim' e 'Não': {', '.join(ok[~ok].index)}")
+        sess = sess[sess.rato.isin(ok[ok].index)].reset_index(drop=True)
+    amostra = at.sessoes_amostra()
+    base = tuple(m for m in at.MODOS if m != "dia_proprio")      # as configurações já olhadas no rodar.py
+    modos = base if len(amostra) else tuple(m for m in base if m != "dia")
+    if len(amostra):   # mesmas sessões em todas as normalizações: só dias que têm sessão A
+        dias = set(zip(amostra.rato, amostra.cond))
+        fora = sess[[d not in dias for d in zip(sess.rato, sess.cond)]]
+        if len(fora):
+            log(f"fora por não ter sessão A no mesmo dia: {', '.join(fora.stem)}")
+        sess = sess.drop(fora.index).reset_index(drop=True)
+    elif a.normalizacao == "dia":
+        raise SystemExit("normalização por dia precisa das sessões A no cache (baixe-as e rode modelo.dados)")
+    log(f"{len(sess)} sessões, {sess.rato.nunique()} ratos, {sess.lembrou.mean():.0%} 'Sim'; janela {a.janela_s:g} s; "
+        f"{len(amostra)} sessões A de referência")
 
-    # --- R0, M1, M2 na configuração da entrega
-    A, meta = at.montar(sess, n_cols=n_cols)
-    log(f"{len(meta)} janelas × {A.shape[1]} atributos (norm. {cfg.NORMALIZACAO}, 1–{cfg.FMAX_MODELO} Hz)")
-    res, s_ = dict(config=dict(janela_s=a.janela_s, normalizacao=cfg.NORMALIZACAO, fmax=cfg.FMAX_MODELO,
-                               C=cfg.C_LOGISTICA, excluir=a.excluir, n_perm=cfg.N_PERM, n_boot=cfg.N_BOOT,
-                               n_sessoes=len(sess), n_janelas=len(meta))), {}
+    # --- R0, M1, M2 na configuração escolhida
+    A, meta = at.montar(sess, modo=a.normalizacao, n_cols=n_cols, ate_s=a.ate_s)
+    log(f"{len(meta)} janelas × {A.shape[1]} atributos (norm. {a.normalizacao}, 1–{cfg.FMAX_MODELO} Hz)")
+    res, s_ = dict(config=dict(janela_s=a.janela_s, normalizacao=a.normalizacao, fmax=cfg.FMAX_MODELO,
+                               C=cfg.C_LOGISTICA, excluir=a.excluir, ate_s=a.ate_s, excluir_anotadas=a.excluir_anotadas, n_perm=cfg.N_PERM, n_boot=cfg.N_BOOT,
+                               n_sessoes=meta.sessao.nunique(), n_janelas=len(meta))), {}
     pesos_m1 = None
     for nome, X in md.entradas(A, meta).items():
         prob, pesos = av.rato_de_fora(X, meta)
@@ -105,21 +136,21 @@ def main():
     res["perm_B_M2"], _ = av.permutacao(X2, meta, ["rato", "cond"], res["M2_areas_bandas_condicao"]["auc_sessao"])
     log(f"permutação B do M2: p = {res['perm_B_M2']['p']:.3f}")
 
-    # --- Correção da seleção: as 6 configurações que o Pedro comparou
-    Xs, obs6 = [], {}
-    for modo in at.MODOS:
+    # --- Correção da seleção: todas as configurações olhadas (as 6 do Pedro + normalização por dia)
+    Xs, obs_k = [], {}
+    for modo in modos:
         for fmax in (110, 95):
-            Ak, mk = at.montar(sess, modo=modo, fmax=fmax, n_cols=n_cols)
+            Ak, mk = at.montar(sess, modo=modo, fmax=fmax, n_cols=n_cols, ate_s=a.ate_s)
             assert mk.sessao.equals(meta.sessao)
             Xs.append(Ak)
-            obs6[f"{modo}_{fmax}Hz"] = av._auc(av.por_sessao(av.rato_de_fora(Ak, meta)[0], meta))
-    res["seis_configuracoes"] = obs6
-    res["perm_maximo_6_configs"], _ = av.permutacao(Xs, meta, ["rato"], max(obs6.values()))
-    log(f"6 configurações: {', '.join(f'{k} {v:.3f}' for k, v in obs6.items())}; "
-        f"p corrigido pela seleção = {res['perm_maximo_6_configs']['p']:.3f}")
+            obs_k[f"{modo}_{fmax}Hz"] = av._auc(av.por_sessao(av.rato_de_fora(Ak, meta)[0], meta))
+    res["configuracoes"] = obs_k
+    res["perm_maximo_configs"], _ = av.permutacao(Xs, meta, ["rato"], max(obs_k.values()))
+    log(f"{len(obs_k)} configurações: {', '.join(f'{k} {v:.3f}' for k, v in obs_k.items())}; "
+        f"p corrigido pela seleção = {res['perm_maximo_configs']['p']:.3f}")
 
     # --- Controle positivo
-    Ac, mc = at.montar(sess, n_cols=n_cols, controle_positivo=True)
+    Ac, mc = at.montar(sess, modo=a.normalizacao, n_cols=n_cols, controle_positivo=True, ate_s=a.ate_s)
     prob, pesos = av.rato_de_fora(Ac, mc)
     teta = [i for i, n in enumerate(at.NOMES) if n.endswith("_teta")]
     res["controle_positivo"] = dict(auc_sessao=av._auc(av.por_sessao(prob, mc)),
@@ -127,7 +158,8 @@ def main():
     log(f"controle positivo: AUC {res['controle_positivo']['auc_sessao']:.3f}")
 
     # --- Modelo final (todos os ratos)
-    md.treinar_final(sess, saida / "modelo_final.joblib") if n_cols == cfg.N_COLS else None
+    if n_cols == cfg.N_COLS and a.normalizacao == cfg.NORMALIZACAO and a.ate_s is None and not a.excluir_anotadas:
+        md.treinar_final(sess, saida / "modelo_final.joblib")
 
     (saida / "resultados.json").write_text(json.dumps(_json(res), indent=1, ensure_ascii=False))
     (saida / "tabela.md").write_text(tabela(res))
@@ -138,7 +170,8 @@ def main():
 def tabela(r):
     f = lambda v: "—" if v is None or not np.isfinite(v) else f"{v:.2f}"  # noqa: E731
     L = [f"# Lembrou × não lembrou — rato de fora ({r['config']['n_sessoes']} sessões, janela "
-         f"{r['config']['janela_s']:g} s, norm. {r['config']['normalizacao']}, 1–{r['config']['fmax']} Hz)", "",
+         f"{r['config']['janela_s']:g} s, norm. {r['config']['normalizacao']}, 1–{r['config']['fmax']} Hz"
+         + (f", só os primeiros {r['config']['ate_s']:g} s" if r['config'].get('ate_s') else "") + ")", "",
          "| Modelo | AUC sessão | IC 95% (ratos) | Acurácia bal. | AUC média por rato | ratos > 0,5 | AUC dentro da condição | Spearman com D2 |",
          "|---|---|---|---|---|---|---|---|"]
     for k in ("R0_condicao", "M1_areas_bandas", "M2_areas_bandas_condicao"):
@@ -155,7 +188,7 @@ def tabela(r):
     for k, nome in (("perm_A_dentro_rato", "M1, rótulos embaralhados dentro do rato"),
                     ("perm_B_dentro_rato_cond", "M1, dentro de rato × condição (além da condição?)"),
                     ("perm_B_M2", "M2, dentro de rato × condição"),
-                    ("perm_maximo_6_configs", "melhor de 6 configurações (corrige a seleção)")):
+                    ("perm_maximo_configs", f"melhor de {len(r['configuracoes'])} configurações (corrige a seleção)")):
         p = r[k]
         L.append(f"| {nome} | {f(p['observado'])} | {f(p['nula_media'])} | {p['p']:.3f} |")
     L += ["", "**AUC por rato de teste (M1):**", "", "| Rato | AUC | Sim | Não |", "|---|---|---|---|"]
@@ -163,7 +196,7 @@ def tabela(r):
         L.append(f"| {rt} | {f(v['auc'])} | {v['n_sim']} | {v['n_nao']} |")
     L += ["", "**AUC dentro de cada condição (M1):** " + ", ".join(
         f"{c}: {f(v['auc'])} (n={v['n']})" for c, v in r["M1_areas_bandas"]["auc_dentro_condicao"].items()),
-        "", "**As 6 configurações (M1):** " + ", ".join(f"{k} {f(v)}" for k, v in r["seis_configuracoes"].items()),
+        "", "**Todas as configurações (M1):** " + ", ".join(f"{k} {f(v)}" for k, v in r["configuracoes"].items()),
         "", f"**Controle positivo** (+6 dB de teta nas sessões 'Sim'): AUC {f(r['controle_positivo']['auc_sessao'])}; "
         "peso de teta por área: " + ", ".join(f"{a} {v:+.2f}" for a, v in
                                               r["controle_positivo"]["peso_teta_por_area"].items()), ""]

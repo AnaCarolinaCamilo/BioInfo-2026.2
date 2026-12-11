@@ -20,7 +20,7 @@ import pandas as pd
 from modelo import config as cfg
 from converter_mat import ler_mascara, ler_mat  # comparacao_preproc/, já no sys.path via config
 
-PADRAO = re.compile(r"^(R\d+)(D25|D50|D75|NOR)T(\d)$")
+PADRAO = re.compile(r"^(R\d+)(D25|D50|D75|NOR)([AT])(\d)$")   # A = amostra (sem rótulo), T = teste
 
 
 def carregar_rotulos(arq):
@@ -47,30 +47,36 @@ def listar_sessoes(dados, rotulos):
         clean = mat.parent / "SPARQ_results" / mat.stem / f"{mat.stem}_clean.mat"
         if m is None or not clean.exists():
             continue
-        rato, cond, trial = m.group(1), m.group(2).replace("D", ""), int(m.group(3))
-        lembrou, d2 = rotulos.get((rato, cond, trial), (-1, np.nan))
-        linhas.append(dict(rato=rato, cond=cond, trial=trial, stem=mat.stem, mat=str(mat), clean=str(clean),
-                           lembrou=lembrou, d2=d2))
+        rato, cond, tipo, trial = m.group(1), m.group(2).replace("D", ""), m.group(3), int(m.group(4))
+        # só as sessões de teste têm rótulo; a amostra A1 NÃO herda o rótulo da T1
+        lembrou, d2 = rotulos.get((rato, cond, trial), (-1, np.nan)) if tipo == "T" else (-1, np.nan)
+        linhas.append(dict(rato=rato, cond=cond, tipo=tipo, trial=trial, stem=mat.stem, mat=str(mat),
+                           clean=str(clean), lembrou=lembrou, d2=d2))
     if not linhas:
-        raise SystemExit(f"nenhuma sessão T com máscara do SPARQ em {dados}/<rato>/<cond>_lfp/")
+        raise SystemExit(f"nenhuma sessão com máscara do SPARQ em {dados}/<rato>/<cond>_lfp/")
     return pd.DataFrame(linhas)
 
 
 def ler_mapa(csv):
-    """{stem: [opções]}, cada opção = lista de 16 itens com a linha (1-based) do .mat de cada eletrodo, ou None."""
+    """{chave: [opções]}, cada opção = lista de 16 itens com a linha (1-based) do .mat de cada eletrodo, ou None.
+    A chave é o nome da sessão (R3D25T4) e também o dia (R3D25): o mapa só cobre as sessões T, e as sessões A
+    usam o mapa das T do mesmo dia (mesmo implante, mesma gravação)."""
     m = pd.read_csv(csv, sep=";", encoding="utf-8-sig")
     cand = {}
     for _, r in m[m.principal.astype(str) == "True"].iterrows():
         linhas = [int(r[f"ch{c:02d}"]) if pd.notna(r[f"ch{c:02d}"]) else None for c in range(1, 17)]
         cand.setdefault(r.nome_mat, []).append(linhas)
+        cand.setdefault(r.nome_mat[:-2], []).append(linhas)          # dia = sessão sem "T4"
     return cand
 
 
 def posicoes(stem, n_ch, cand):
-    """Para cada linha do .mat, o eletrodo físico (0-based). Falha se o mapa for ambíguo ou não bater."""
+    """Para cada linha do .mat, o eletrodo físico (0-based). Falha se o mapa for ambíguo ou não bater.
+    Sessão A sem mapa próprio: usa as T do mesmo dia com o mesmo nº de canais, se todas concordarem."""
     if n_ch == cfg.N_ELETRODOS:
         return list(range(cfg.N_ELETRODOS))
-    opcoes = [o for o in cand.get(stem, []) if sum(x is not None for x in o) == n_ch]
+    chave = stem if stem in cand or PADRAO.match(stem).group(3) == "T" else stem[:-2]
+    opcoes = [o for o in cand.get(chave, []) if sum(x is not None for x in o) == n_ch]
     if not opcoes or any(o != opcoes[0] for o in opcoes):
         raise ValueError(f"{stem}: {n_ch} canais e sem mapa confiável em {cfg.MAPA_CANAIS.name}")
     eletrodo_da_linha = {linha: e for e, linha in enumerate(opcoes[0]) if linha is not None}
@@ -127,14 +133,19 @@ def construir(dados=cfg.DADOS, rotulos=cfg.ROTULOS, cache=cfg.CACHE):
         except Exception as e:  # noqa: BLE001  (uma sessão ruim não derruba o resto)
             pulados.append((s.stem, str(e)))
             continue
-        linhas.append(dict(rato=s.rato, cond=s.cond, trial=s.trial, stem=s.stem, lembrou=s.lembrou, d2=s.d2,
+        linhas.append(dict(rato=s.rato, cond=s.cond, tipo=s.tipo, trial=s.trial, stem=s.stem,
+                           lembrou=s.lembrou, d2=s.d2,
                            n_ch=n_ch, canais=" ".join(str(p + 1) for p in sorted(pos)),
                            dur_s=round(dur, 1), limpo=round(limpo, 3)))
     tab = pd.DataFrame(linhas)
     tab.to_csv(cache / "sessoes.csv", index=False)
 
-    print(f"\n{len(tab)} sessões no cache ({tab.rato.nunique()} ratos, {tab.dur_s.sum() / 60:.0f} min); "
-          f"{(tab.lembrou >= 0).sum()} com rótulo")
+    print(f"\n{len(tab)} sessões no cache ({(tab.tipo == 'T').sum()} T, {(tab.tipo == 'A').sum()} A; "
+          f"{tab.rato.nunique()} ratos, {tab.dur_s.sum() / 60:.0f} min); {(tab.lembrou >= 0).sum()} com rótulo")
+    if (tab.tipo == "A").any():
+        print("Sessões A por dia (rato × condição):")
+        print(tab[tab.tipo == "A"].pivot_table(index="rato", columns="cond", values="stem", aggfunc="count",
+                                               fill_value=0).to_string())
     if (tab.lembrou >= 0).any():
         r = tab[tab.lembrou >= 0]
         print(r.pivot_table(index="rato", columns=["cond", "lembrou"], values="stem", aggfunc="count",

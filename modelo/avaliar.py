@@ -10,16 +10,17 @@ from modelo import config as cfg
 from modelo.modelos import logistica
 
 
-def rato_de_fora(X, meta, y=None):
+def rato_de_fora(X, meta, y=None, fabrica=logistica):
     """Probabilidade de cada janela com o rato dela fora do treino; e os pesos de cada rodada."""
     y = meta.y.to_numpy() if y is None else y
     rato = meta.rato.to_numpy()
     prob, pesos = np.zeros(len(y)), []
     for rt in np.unique(rato):
         te = rato == rt
-        mod = logistica().fit(X[~te], y[~te])
+        mod = fabrica().fit(X[~te], y[~te])
         prob[te] = mod.predict_proba(X[te])[:, 1]
-        pesos.append(mod[-1].coef_[0])
+        if hasattr(mod[-1], "coef_"):
+            pesos.append(mod[-1].coef_[0])
     return prob, np.array(pesos)
 
 
@@ -63,9 +64,16 @@ def metricas(s):
         ratos_acima_de_05=f"{sum(a > 0.5 for a in aucs_rato)} de {len(aucs_rato)}",
         auc_dentro_condicao=dentro,
         auc_dentro_condicao_media=sum(a * n for a, n in val) / sum(n for _, n in val),
+        auc_dentro_dia=auc_dentro_dia(s),
         spearman_d2=float(spearmanr(s.p, s.d2, nan_policy="omit").statistic),
         n_sessoes=len(s),
     )
+
+
+def auc_dentro_dia(s):
+    """AUC em cada dia (rato × condição) que tem as duas classes, média ponderada pelo nº de sessões."""
+    v = [(_auc(g), len(g)) for _, g in s.groupby(["rato", "cond"]) if g.y.nunique() == 2]
+    return sum(a * n for a, n in v) / sum(n for _, n in v) if v else np.nan
 
 
 def diferenca(s_a, s_b):
@@ -86,17 +94,18 @@ def embaralhar(meta, grupos, rng):
     return meta.sessao.map(novo).to_numpy()
 
 
-def _auc_perm(Xs, meta, grupos, semente):
+def _auc_perm(Xs, meta, grupos, semente, fabrica=logistica, estat=None):
     with threadpool_limits(1):   # um núcleo por permutação; sem isso os processos disputam o BLAS
         y = embaralhar(meta, grupos, np.random.default_rng(semente))
-        return max(_auc(por_sessao(rato_de_fora(X, meta, y)[0], meta, y)) for X in Xs)
+        estat = estat or _auc
+        return max(estat(por_sessao(rato_de_fora(X, meta, y, fabrica)[0], meta, y)) for X in Xs)
 
 
-def permutacao(Xs, meta, grupos, observado, n=None, n_jobs=-1):
+def permutacao(Xs, meta, grupos, observado, n=None, n_jobs=-1, fabrica=logistica, estat=None):
     """Nula da AUC por sessão com rótulos embaralhados dentro de `grupos`.
     Com várias matrizes em `Xs`, cada embaralhamento guarda a MAIOR AUC entre elas (corrige a seleção)."""
     n = n or cfg.N_PERM
     Xs = Xs if isinstance(Xs, list) else [Xs]
-    nula = np.array(Parallel(n_jobs=n_jobs)(delayed(_auc_perm)(Xs, meta, grupos, k) for k in range(n)))
+    nula = np.array(Parallel(n_jobs=n_jobs)(delayed(_auc_perm)(Xs, meta, grupos, k, fabrica, estat) for k in range(n)))
     return dict(observado=observado, p=float((1 + (nula >= observado).sum()) / (1 + n)),
                 nula_media=float(nula.mean()), nula_p95=float(np.percentile(nula, 95)), n=n), nula
