@@ -31,7 +31,8 @@ BioInfo-2026.2/
 │   │   ├── confirma_brainbert_1s.ipynb   # confirmação do BrainBERT de 1 s (1000 permutações)
 │   │   └── testes_brainbert/             # tentativas de melhorar o BrainBERT (trechos, grade aninhada, cabeça treinável)
 │   └── 03_modelos/
-│       └── ast_espectrograma.ipynb          # AST (ViT de áudio) no espectrograma
+│       ├── ast_espectrograma.ipynb          # AST (ViT de áudio) no espectrograma
+│       └── modelo_lembrou.ipynb             # LogReg áreas × bandas, passo a passo, com normalização pelo dia
 ├── utils/                         # funções usadas pelos notebooks (pacote Python)
 │   ├── baixar_dados.py            # download dos .int do Drive (rclone)
 │   ├── baixar_sparq_downsample.py # download do SPARQ + downsample
@@ -41,7 +42,8 @@ BioInfo-2026.2/
 │   ├── limpeza_intan.py           # notebook de limpeza por exemplo
 │   ├── canais_intan.py            # cabeçalho e início dos .int direto do Drive
 │   ├── vit_lfp.py                 # BrainBERT, representações e validação deixando um rato de fora
-│   └── ast_lfp.py                 # AST
+│   ├── ast_lfp.py                 # AST
+│   └── modelo_lembrou/            # modelo áreas × bandas (dados, atributos, avaliação, scripts)
 ├── matlab/
 │   ├── rodar_sparq.m              # abre a interface do SPARQ no MATLAB
 │   ├── sparq_auto.m               # SPARQ automático em lote
@@ -50,7 +52,8 @@ BioInfo-2026.2/
 │   ├── discrimina_por_sessao.xlsx # rótulos: lembrou/não lembrou e D2 de cada sessão de teste
 │   └── saida_canais/              # canais ligados por .int e mapa linha do .mat -> canal
 ├── docs/
-│   └── limpeza_intan.md           # uso, método e resultados da limpeza por exemplo
+│   ├── limpeza_intan.md           # uso, método e resultados da limpeza por exemplo
+│   └── modelo_lembrou.md          # modelo áreas × bandas: como rodar, pipeline e resultados
 ├── assets/                        # logos
 └── requirements.txt               # dependências Python
 ```
@@ -59,13 +62,15 @@ Os notebooks encontram a raiz do repositório sozinhos (a pasta que tem `utils/`
 
 Para limpar as sessões de um rato a partir de um resultado do SPARQ já marcado, use `notebooks/01_preprocessamento/limpeza_intan.ipynb` e siga [`docs/limpeza_intan.md`](docs/limpeza_intan.md).
 
-As pastas de dados e saídas ficam apenas na sua máquina e não são versionadas (ver `.gitignore`): `dados_eletro/`, `dados_sparq/`, `dados_sparq_mat/`, `SPARQ/`, `SPARQ_input/`, `saida_preprocessamento/`, `saida_limpeza_intan/`, `saida_espectrograma/` e `saida_varredura_janelas/`.
+As pastas de dados e saídas ficam apenas na sua máquina e não são versionadas (ver `.gitignore`): `dados_eletro/`, `dados_sparq/`, `dados_sparq_mat/`, `SPARQ/`, `SPARQ_input/`, `saida_preprocessamento/`, `saida_limpeza_intan/`, `saida_espectrograma/`, `saida_varredura_janelas/` e `saida_modelo_lembrou/`.
 
 Para saber quais canais estavam desligados em cada gravação, e a qual canal corresponde cada linha de um `.mat` que guarda só os canais gravados, use `notebooks/01_preprocessamento/canais_desligados.ipynb`. Ele lê só o cabeçalho e os primeiros segundos de cada `.int` direto da pasta pública do Drive, sem baixar os arquivos inteiros. A tabela de todos os arquivos de teste (T1–T4) de todos os ratos fica em `dados/saida_canais/canais_testes.csv`, com uma coluna por canal (1 = ligado, 0 = desligado). Para colocar qualquer `.mat` no formato de 16 canais (canal desligado = linha vazia), use `dados/saida_canais/mapa_canais_mat.csv`, que diz em qual linha do `.mat` está cada canal, junto com `canais_intan.carregar_mat_16`.
 
 ### Modelos de classificação (lembrou / não lembrou)
 
 Os notebooks de `02_representacoes/` e `03_modelos/` usam os `.mat` + resultados do SPARQ do Drive (baixados para `dados_sparq_mat/`), os 16 canais na posição fixa, notch de 55–65 Hz quando ainda há ruído de linha e os rótulos de `dados/discrimina_por_sessao.xlsx`. A validação é sempre **deixando um rato de fora**, e o modelo "só condição" (condição + trial, sem sinal) aparece como régua. Na primeira execução são baixados os pesos pré-treinados do BrainBERT e do AST (Hugging Face).
+
+O modelo de regressão logística sobre **4 sub-regiões × 5 bandas** (`notebooks/03_modelos/modelo_lembrou.ipynb`, código em `utils/modelo_lembrou/`) mostra por que é preciso **normalizar pelo dia da gravação**: cada condição foi gravada num dia, e sem isso o modelo reconhece o dia, e não a memória. Comandos, pipeline e resultados em [`docs/modelo_lembrou.md`](docs/modelo_lembrou.md).
 
 ## 1. Pré-requisitos e Dependências
 
