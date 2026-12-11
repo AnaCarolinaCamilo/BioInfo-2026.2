@@ -47,3 +47,4 @@ dados_sparq_mat/
 # Saídas locais (espectrogramas, varredura de janelas)
 saida_espectrograma/
 saida_varredura_janelas/
+saida_modelo_lembrou/
